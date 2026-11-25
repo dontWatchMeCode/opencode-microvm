@@ -15,13 +15,14 @@ services:
       # startup. Persisting it keeps the token across container recreation.
       - tea-config:/root/.config/tea
       # Prefer your host's existing tea logins instead? Comment out the line
-      # above and mount them; the entrypoint leaves foreign configs untouched:
+      # above and mount them; the entrypoint keeps foreign configs and still
+      # registers the git credential helper for GITEA_URL:
       #- ${HOME}/.config/tea:/root/.config/tea:z
       # SSH keys for `tea clone --ssh` / git over ssh. Only useful if the
       # container's root maps to your host uid (see userns_mode below),
       # otherwise ssh rejects keys owned by another user.
       #- ${HOME}/.ssh:/root/.ssh:z
-    env_file: .env.opencode   # OPENCODE_PASSWORD + GITEA_* (.env.example)
+    env_file: .env.opencode   # secrets; add GITEA_* here (.env.example)
     # userns_mode: keep-id    # fix file ownership on your PC
     restart: unless-stopped
     deploy:

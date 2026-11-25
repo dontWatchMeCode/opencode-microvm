@@ -12,15 +12,18 @@ ARG OPENCODE_VERSION=2.4.1
 RUN mise use -g node@26 go@1.27.4 python@3.15.2 bun@1.4.5
 
 # needs go above; compiles from source (~3 min)
-RUN mise use -g go:gitea.dev/tea@${TEA_VERSION}
+RUN mise use -g go:gitea.dev/tea@${TEA_VERSION} \
+    && ln -sf "$(mise which tea)" /usr/local/bin/tea
 
-RUN curl -fsSL https://opencode.ai/v2/install | bash -s -- --version ${OPENCODE_VERSION} --no-modify-path
+RUN curl -fsSLo /tmp/install.sh https://opencode.ai/v2/install \
+    && bash /tmp/install.sh --version ${OPENCODE_VERSION} --no-modify-path \
+    && rm /tmp/install.sh
 ENV PATH="/root/.opencode/bin:${PATH}"
 
 # Configures `tea` + git HTTPS auth from GITEA_URL/GITEA_TOKEN at startup
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-WORKDIR /projects
+WORKDIR /mnt/host/Projects
 EXPOSE 4096
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["opencode", "serve", "--hostname", "0.0.0.0", "--port", "4096"]
