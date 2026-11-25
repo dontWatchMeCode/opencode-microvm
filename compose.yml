@@ -13,7 +13,7 @@ services:
       - ${HOME}/Container:/mnt/host/Container:z
       - opencode-config:/root/.config/opencode
       - opencode-data:/root/.local/share/opencode
-    env_file: .env.opencode   # API keys + OPENCODE_PASSWORD
+    env_file: .env.opencode   # API keys + OPENCODE_PASSWORD + GITEA_URL/GITEA_TOKEN
     # userns_mode: keep-id    # uncomment if new files get the wrong owner on your PC
     restart: unless-stopped
     deploy:
