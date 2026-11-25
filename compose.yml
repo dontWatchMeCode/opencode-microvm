@@ -13,6 +13,16 @@ services:
       - ${HOME}/Container:/mnt/host/Container:z
       - opencode-config:/root/.config/opencode
       - opencode-data:/root/.local/share/opencode
+      # tea (= Gitea CLI) login config, generated from GITEA_URL/GITEA_TOKEN at
+      # startup. Persisting it keeps the token across container recreation.
+      - tea-config:/root/.config/tea
+      # Prefer your host's existing tea logins instead? Comment out the line
+      # above and mount them; the entrypoint leaves foreign configs untouched:
+      #- ${HOME}/.config/tea:/root/.config/tea:z
+      # SSH keys for `tea clone --ssh` / git over ssh. Only useful if the
+      # container's root maps to your host uid (see userns_mode below),
+      # otherwise ssh rejects keys owned by another user.
+      #- ${HOME}/.ssh:/root/.ssh:z
     env_file: .env.opencode   # API keys + OPENCODE_PASSWORD + GITEA_URL/GITEA_TOKEN
     # userns_mode: keep-id    # uncomment if new files get the wrong owner on your PC
     restart: unless-stopped
@@ -25,3 +35,4 @@ services:
 volumes:
   opencode-config:
   opencode-data:
+  tea-config:
