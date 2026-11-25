@@ -6,7 +6,7 @@
 #   are kept and an unchanged managed config is not rewritten.
 # - Git: a URL-scoped credential.<url>.helper runs `tea login helper`, so no
 #   plaintext ~/.git-credentials is written.
-# Variable reference: .env.example. Setup is best effort: failures warn and
+# Variable reference: README ("Startup configuration"). Setup is best effort: failures warn and
 # the command still runs.
 set -euo pipefail
 

@@ -21,7 +21,7 @@ RUN curl -fsSLo /tmp/install.sh https://opencode.ai/v2/install \
 ENV PATH="/root/.opencode/bin:${PATH}"
 
 # Configures `tea` + git HTTPS auth from GITEA_URL/GITEA_TOKEN at startup
-# (see .env.example and docker-entrypoint.sh); best effort, the command still runs
+# (see README and docker-entrypoint.sh); best effort, the command still runs
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 WORKDIR /mnt/host/Projects

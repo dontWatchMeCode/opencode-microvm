@@ -24,7 +24,7 @@ services:
       # container's root maps to your host uid (see userns_mode below),
       # otherwise ssh rejects keys owned by another user.
       #- ${HOME}/.ssh:/root/.ssh:z
-    env_file: .env.opencode   # secrets; add GITEA_* here (.env.example)
+    env_file: .env   # secrets + Gitea vars (single env file)
     # userns_mode: keep-id    # fix file ownership on your PC
     restart: unless-stopped
     deploy:

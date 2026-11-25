@@ -5,8 +5,15 @@ HTTPS credentials configured from the environment at startup.
 
 ## Usage
 
+Create a single `.env` file (gitignored, mode 600) next to `compose.yml`, e.g.:
+
 ```sh
-cp .env.example .env.opencode   # then chmod 600 .env.opencode and edit
+cat > .env <<'EOF'
+OPENCODE_PASSWORD=$(openssl rand -hex 32)
+GITEA_URL=https://gitea.example.com
+GITEA_TOKEN=your-personal-access-token
+EOF
+chmod 600 .env
 docker compose up -d --build
 ```
 
@@ -15,8 +22,7 @@ The compose file expects the `krun` runtime and persists `/root/.config/opencode
 `${HOME}/Projects` at `/mnt/host/Projects` (the image `WORKDIR`) and
 `${HOME}/Container` at `/mnt/host/Container`, with the entrypoint at
 `/usr/local/bin/docker-entrypoint.sh` and `opencode serve` on port 4096,
-published on `127.0.0.1:4096`. `.env.opencode` is the only env source for the
-service.
+published on `127.0.0.1:4096`. `.env` is the only env source for the service.
 
 ## Startup configuration
 
@@ -38,7 +44,7 @@ prints a warning and the command still runs (a no-argument exec exits 1).
   allows `http://` URLs (otherwise the token would be sent unencrypted and
   setup is refused). A later secure run removes the `sslVerify` override.
 
-See `.env.example` for all variables and their accepted values.
+See the comments in `.env` for all variables and their accepted values.
 
 ## Tests
 
