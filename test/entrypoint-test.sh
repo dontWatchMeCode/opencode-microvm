@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 ep="$root/docker-entrypoint.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+unset GITEA_URL GITEA_TOKEN GITEA_USER GITEA_LOGIN GITEA_INSECURE GITEA_FORCE_CONFIG
 fail=0
 t=""
 
