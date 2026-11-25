@@ -4,8 +4,6 @@ services:
     runtime: krun
     annotations:
       run.oci.handler: krun
-    working_dir: /projects
-    command: ["opencode", "serve", "--hostname", "0.0.0.0", "--port", "4096"]
     ports:
       - "127.0.0.1:4096:4096"
     volumes:
@@ -23,8 +21,8 @@ services:
       # container's root maps to your host uid (see userns_mode below),
       # otherwise ssh rejects keys owned by another user.
       #- ${HOME}/.ssh:/root/.ssh:z
-    env_file: .env.opencode   # API keys + OPENCODE_PASSWORD + GITEA_URL/GITEA_TOKEN
-    # userns_mode: keep-id    # uncomment if new files get the wrong owner on your PC
+    env_file: .env.opencode   # OPENCODE_PASSWORD + GITEA_* (.env.example)
+    # userns_mode: keep-id    # fix file ownership on your PC
     restart: unless-stopped
     deploy:
       resources:

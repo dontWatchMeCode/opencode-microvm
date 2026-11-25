@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Offline tests for docker-entrypoint.sh. Run: bash test/entrypoint-test.sh
+set -uo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+ep="$root/docker-entrypoint.sh"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fail=0
+t=""
+
+eq() { [[ "$1" == "$2" ]] || { echo "FAIL($t): expected [$2], got [$1]" >&2; fail=1; }; }
+has() { grep -qF -- "$2" "$1" || { echo "FAIL($t): $1 lacks [$2]" >&2; fail=1; }; }
+lacks() { grep -qF -- "$2" "$1" && { echo "FAIL($t): $1 has [$2]" >&2; fail=1; }; }
+mode() { stat -c %a "$1"; }
+newhome() { h="$work/h$RANDOM$RANDOM"; mkdir -p "$h"; export HOME="$h"; }
+
+stub="$work/stub"
+mkdir -p "$stub"
+cat >"$stub/curl" <<'STUB'
+#!/usr/bin/env bash
+[[ -n ${STUB_LOG:-} ]] && echo "$*" >>"$STUB_LOG"
+cat >/dev/null 2>&1 || true
+[[ -n ${FAIL_CURL:-} ]] && exit 22
+printf '{"id":1,"login":"alice","login_name":"alice"}\n'
+STUB
+chmod +x "$stub/curl"
+export PATH="$stub:$PATH"
+
+# 1. no Gitea vars: no config, command runs with its own status
+t="no-vars"; newhome
+bash "$ep" false
+eq "$?" 1
+[[ -e "$h/.config/tea/config.yml" ]] && { echo "FAIL($t): config created" >&2; fail=1; }
+
+# 2. only one var: warning, no config, still starts
+t="one-var"; newhome
+err=$(GITEA_URL=https://gitea.example.com bash "$ep" true 2>&1 >/dev/null)
+eq "$?" 0
+[[ "$err" == *"must be set together"* ]] || { echo "FAIL($t): no warning: $err" >&2; fail=1; }
+[[ -e "$h/.config/tea/config.yml" ]] && { echo "FAIL($t): config created" >&2; fail=1; }
+
+# 3. both vars: 600 config, quoted, helper registered, no plaintext credentials file
+t="configure"; newhome
+mkdir -p "$h"; printf '[user]\n\tname = Host User\n' >"$h/.gitconfig"
+STUB_LOG="$work/stub.log" GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok GITEA_USER=alice \
+  bash "$ep" true
+eq "$?" 0
+cfg="$h/.config/tea/config.yml"
+eq "$(mode "$cfg")" 600
+has "$cfg" "url: 'https://gitea.example.com'"
+has "$cfg" "token: 'tok'"
+has "$cfg" "user: 'alice'"
+has "$cfg" "default: true"
+has "$h/.gitconfig" "name = Host User"
+has "$h/.gitconfig" "helper = !tea login helper"
+[[ -e "$h/.git-credentials" ]] && { echo "FAIL($t): plaintext credentials written" >&2; fail=1; }
+[[ -s "$work/stub.log" ]] && { echo "FAIL($t): discovery ran despite GITEA_USER" >&2; fail=1; }
+
+# 4. user discovery from API JSON
+t="discovery"; newhome
+GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok bash "$ep" true
+has "$h/.config/tea/config.yml" "user: 'alice'"
+
+# 5. discovery failure: warning, no invented user
+t="discovery-fail"; newhome
+err=$(FAIL_CURL=1 GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok bash "$ep" true 2>&1 >/dev/null)
+eq "$?" 0
+[[ "$err" == *"could not determine the Gitea user"* ]] || { echo "FAIL($t): no warning" >&2; fail=1; }
+lacks "$h/.config/tea/config.yml" "user:"
+has "$h/.config/tea/config.yml" "url: 'https://gitea.example.com'"
+
+# 6. URL normalization and scheme rules
+t="url"; newhome
+GITEA_URL="  gitea.example.com///  " GITEA_TOKEN=tok GITEA_USER=alice bash "$ep" true
+has "$h/.config/tea/config.yml" "url: 'https://gitea.example.com'"
+newhome
+err=$(GITEA_URL=http://plain.example GITEA_TOKEN=tok GITEA_USER=alice bash "$ep" true 2>&1 >/dev/null)
+[[ "$err" == *"refusing to send the token unencrypted"* ]] || { echo "FAIL($t): http not refused" >&2; fail=1; }
+[[ -e "$h/.config/tea/config.yml" ]] && { echo "FAIL($t): http config written" >&2; fail=1; }
+newhome
+GITEA_URL=http://plain.example GITEA_TOKEN=tok GITEA_USER=alice GITEA_INSECURE=1 bash "$ep" true
+has "$h/.config/tea/config.yml" "url: 'http://plain.example'"
+
+# 7. invalid login rejected; token is quoted safely
+t="quoting"; newhome
+err=$(GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok GITEA_USER=alice GITEA_LOGIN='a: b' \
+  bash "$ep" true 2>&1 >/dev/null)
+[[ "$err" == *"ignoring GITEA_LOGIN"* ]] || { echo "FAIL($t): bad login accepted" >&2; fail=1; }
+newhome
+GITEA_URL=https://gitea.example.com GITEA_TOKEN="to#k'1" GITEA_USER=alice bash "$ep" true
+has "$h/.config/tea/config.yml" "token: 'to#k''1'"
+if command -v tea >/dev/null; then
+  tea_out=$(HOME="$h" tea logins ls 2>&1)
+  eq "$?" 0
+  [[ "$tea_out" == *alice* ]] || { echo "FAIL($t): tea cannot parse config: $tea_out" >&2; fail=1; }
+fi
+
+# 8. foreign config preserved, no git config changes
+t="foreign"; newhome
+mkdir -p "$h/.config/tea"
+printf 'logins: []\n' >"$h/.config/tea/config.yml"
+err=$(GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok GITEA_USER=alice bash "$ep" true 2>&1 >/dev/null)
+[[ "$err" == *"keeping existing"* ]] || { echo "FAIL($t): no warning" >&2; fail=1; }
+eq "$(cat "$h/.config/tea/config.yml")" "logins: []"
+[[ -e "$h/.gitconfig" ]] && { echo "FAIL($t): gitconfig touched" >&2; fail=1; }
+
+# 9. rotation works; a config edited by tea keeps the new token
+t="rotation"; newhome
+GITEA_URL=https://gitea.example.com GITEA_TOKEN=old GITEA_USER=alice bash "$ep" true
+GITEA_URL=https://gitea.example.com GITEA_TOKEN=new GITEA_USER=alice bash "$ep" true
+has "$h/.config/tea/config.yml" "token: 'new'"
+sed -i '/generated by docker-entrypoint/d' "$h/.config/tea/config.yml"
+GITEA_URL=https://gitea.example.com GITEA_TOKEN=third GITEA_USER=alice bash "$ep" true 2>/dev/null
+has "$h/.config/tea/config.yml" "token: 'new'"
+
+# 10. umask does not leak into the container command; files stay private
+t="umask"; newhome
+child=$(GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok GITEA_USER=alice bash "$ep" bash -c umask)
+eq "$child" "0022"
+eq "$(mode "$h/.config/tea/config.yml")" 600
+
+# 11. unwritable target: warning, container still starts
+t="unwritable"; newhome
+mkdir -p "$h/.config/tea/config.yml"
+err=$(GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok GITEA_USER=alice bash "$ep" true 2>&1 >/dev/null)
+eq "$?" 0
+[[ "$err" == *"skipping Gitea setup"* ]] || { echo "FAIL($t): no warning: $err" >&2; fail=1; }
+
+# 12. XDG_CONFIG_HOME without HOME
+t="xdg"; newhome
+xdg="$work/xdg$RANDOM"
+env -i XDG_CONFIG_HOME="$xdg" PATH="$PATH" GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok \
+  GITEA_USER=alice bash "$ep" true 2>/dev/null
+eq "$?" 0
+eq "$(mode "$xdg/tea/config.yml")" 600
+
+# 13. insecure: -k for discovery, sslVerify off for git, insecure in tea config
+t="insecure"; newhome
+STUB_LOG="$work/k.log" GITEA_URL=https://selfsigned.example GITEA_TOKEN=tok GITEA_INSECURE=1 \
+  bash "$ep" true
+has "$work/k.log" "-k"
+has "$h/.config/tea/config.yml" "insecure: true"
+has "$h/.gitconfig" "sslVerify = false"
+
+# 14. no command
+t="no-command"; newhome
+err=$(bash "$ep" 2>&1 >/dev/null)
+eq "$?" 1
+[[ "$err" == *"no command supplied"* ]] || { echo "FAIL($t): no message" >&2; fail=1; }
+
+# 15. subpath install: helper answers for the host
+t="subpath"; newhome
+GITEA_URL=https://gitea.example.com/gitea GITEA_TOKEN=tok GITEA_USER=alice bash "$ep" true
+if command -v tea >/dev/null; then
+  out=$(printf 'url=https://gitea.example.com/gitea/repo.git\n\n' | HOME="$h" git credential fill 2>&1)
+  [[ "$out" == *"username=alice"* && "$out" == *"password=tok"* ]] ||
+    { echo "FAIL($t): helper did not return token: $out" >&2; fail=1; }
+fi
+
+if [[ $fail -ne 0 ]]; then
+  echo "FAILED"
+  exit 1
+fi
+echo "PASS"
