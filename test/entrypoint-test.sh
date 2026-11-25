@@ -119,7 +119,7 @@ err=$(GITEA_URL=https://gitea.example.com GITEA_TOKEN=tok GITEA_USER=alice bash 
 eq "$(cat "$h/.config/tea/config.yml")" "logins: []"
 has "$h/.gitconfig" "login helper"
 
-# 9. rotation works after tea rewrites the config (sidecar marker)
+# 9. rotation works after the config is rewritten (as tea does), sidecar marker
 t="rotation"; newhome
 GITEA_URL=https://gitea.example.com GITEA_TOKEN=old GITEA_USER=alice bash "$ep" true
 GITEA_URL=https://gitea.example.com GITEA_TOKEN=new GITEA_USER=alice bash "$ep" true
@@ -181,7 +181,7 @@ if command -v tea >/dev/null; then
     { echo "FAIL($t): helper did not return token: $out" >&2; fail=1; }
 fi
 
-# 16. symlinks are never followed
+# 16. symlinks are never followed (only replaced on a forced write)
 t="symlink-config"; newhome
 mkdir -p "$h/.config/tea"
 victim="$work/victim"

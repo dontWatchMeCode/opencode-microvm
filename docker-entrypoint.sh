@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Generates the Gitea CLI (tea) login and git credential helper from the
 # environment, then hands off to the container command.
+# - Config: ${XDG_CONFIG_HOME:-$HOME/.config}/tea/config.yml, mode 0600. A
+#   `.entrypoint-managed` sidecar marks a config written here; foreign configs
+#   are kept and an unchanged managed config is not rewritten.
+# - Git: a URL-scoped credential.<url>.helper runs `tea login helper`, so no
+#   plaintext ~/.git-credentials is written.
 # Variable reference: .env.example. Setup is best effort: failures warn and
 # the command still runs.
 set -euo pipefail
@@ -31,6 +36,8 @@ resolve_tea() {
 setup_git_auth() {
   local url=$1 insecure=$2 all_logins=$3 tea_bin
 
+  # insecure also relaxes git's TLS check for this URL (and is unset on a later
+  # secure run, see configure_gitea)
   if [[ $insecure -eq 1 ]]; then
     git config --global "http.${url}.sslVerify" false || warn "could not disable TLS verification for ${url}"
   fi
@@ -48,7 +55,8 @@ setup_git_auth() {
     warn "could not register the git credential helper for ${url}"
 }
 
-# true when the managed config already holds the requested login
+# true when the managed config already holds the requested login, so it is left
+# untouched (extra logins added by tea survive restarts)
 config_current() {
   local name_line url_line token_line user_line
   name_line="  - name: $(yaml_q "$login")"
@@ -144,6 +152,8 @@ configure_gitea() {
     return 0
   fi
   if [[ -f $sidecar ]]; then managed=1; fi
+  # A foreign config (no sidecar) is never touched unless GITEA_FORCE_CONFIG is
+  # set; git auth is still registered below so the token stays usable.
   if [[ -e $tea_config && $managed -eq 0 ]] && ! truthy "${GITEA_FORCE_CONFIG:-0}"; then
     warn "keeping existing ${tea_config} (not managed here); set GITEA_FORCE_CONFIG=1 to replace it"
     setup_git_auth "$url" "$insecure" 1

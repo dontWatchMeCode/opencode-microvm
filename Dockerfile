@@ -1,11 +1,11 @@
 FROM ghcr.io/jdx/mise:2026.11.12-debian
-# Debian 13 + mise + curl, git, libatomic1 (needed by Node 26)
-
+# Debian 13 + mise; the base also provides curl, git and libatomic1 (needed by
+# Node 26). openssh-client is for git/tea over ssh.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential unzip openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
-# tea = Gitea's official CLI (module path is gitea.dev/tea)
+# Tool versions are pinned; tea = Gitea's official CLI (module path gitea.dev/tea)
 ARG TEA_VERSION=0.16.0
 ARG OPENCODE_VERSION=2.4.1
 
@@ -21,6 +21,7 @@ RUN curl -fsSLo /tmp/install.sh https://opencode.ai/v2/install \
 ENV PATH="/root/.opencode/bin:${PATH}"
 
 # Configures `tea` + git HTTPS auth from GITEA_URL/GITEA_TOKEN at startup
+# (see .env.example and docker-entrypoint.sh); best effort, the command still runs
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 WORKDIR /mnt/host/Projects

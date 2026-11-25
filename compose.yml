@@ -11,9 +11,10 @@ services:
       - ${HOME}/Container:/mnt/host/Container:z
       - opencode-config:/root/.config/opencode
       - opencode-data:/root/.local/share/opencode
-      # tea (= Gitea CLI) login config, generated from GITEA_URL/GITEA_TOKEN at
-      # startup. This volume is container-managed: logins added inside it are
-      # replaced on restart. Mount your own config below for multiple hosts.
+      # tea (Gitea CLI) login config, generated from GITEA_URL/GITEA_TOKEN at
+      # startup. The entrypoint owns this volume but leaves an unchanged config
+      # alone, so extra logins survive restarts; a changed token rewrites it.
+      # Mount your own config below for multiple hosts.
       - tea-config:/root/.config/tea
       # Prefer your host's existing tea logins instead? Comment out the line
       # above and mount them; the entrypoint keeps foreign configs and still
