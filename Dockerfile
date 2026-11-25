@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG TEA_VERSION=0.16.0
 ARG OPENCODE_VERSION=2.4.1
 
-RUN mise use -g node@26 go@1.27.4 python@3.15.2 bun@1.4.5
+RUN mise use -g node@26.13.1 go@1.27.4 python@3.15.2 bun@1.4.5
 
 # needs go above; compiles from source (~3 min)
 RUN mise use -g go:gitea.dev/tea@${TEA_VERSION} \
