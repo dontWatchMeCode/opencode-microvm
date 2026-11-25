@@ -1,0 +1,27 @@
+services:
+  opencode:
+    build: .
+    runtime: krun
+    annotations:
+      run.oci.handler: krun
+    working_dir: /projects
+    command: ["opencode", "serve", "--hostname", "0.0.0.0", "--port", "4096"]
+    ports:
+      - "127.0.0.1:4096:4096"
+    volumes:
+      - ${HOME}/Projects:/mnt/host/Projects:z
+      - ${HOME}/Container:/mnt/host/Container:z
+      - opencode-config:/root/.config/opencode
+      - opencode-data:/root/.local/share/opencode
+    env_file: .env.opencode   # API keys + OPENCODE_PASSWORD
+    # userns_mode: keep-id    # uncomment if new files get the wrong owner on your PC
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4g
+
+volumes:
+  opencode-config:
+  opencode-data:
