@@ -15,7 +15,10 @@ ARG TEA_VERSION=0.16.0
 ARG OPENCODE_VERSION=2.4.1
 ARG AGENT_BROWSER_VERSION=0.44.0
 
-RUN mise use -g node@26.13.1 go@1.27.4 python@3.15.2 bun@1.4.5 rtk@1.2.1
+RUN mise use -g node@26.13.1 go@1.27.4 python@3.15.2 bun@1.4.5 rtk@1.2.1 pipx@1.19.1
+
+# needs pipx/node above
+RUN mise use -g shellcheck@0.11.0 yamllint@1.38.0
 
 # needs node above
 RUN mise use -g npm:agent-browser@${AGENT_BROWSER_VERSION}
