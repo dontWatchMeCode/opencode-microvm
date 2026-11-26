@@ -27,7 +27,14 @@ published on `127.0.0.1:4096`. `.env` is the only env source for the service.
 ## Tools
 
 Pinned via mise: node 26.13.1, go 1.27.4, python 3.15.2, bun 1.4.5, rtk 1.2.1,
-agent-browser 0.44.0, tea 0.16.0; opencode 2.4.1. Debian packages add procps
+agent-browser 0.44.0, tea 0.16.0; opencode 2.4.1.
+pnpm 12.23.0 and GOST 3.3.3 are also baked into the image.
+pnpm uses `PNPM_CONFIG_STORE_DIR=/pnpm/store`, persisted in the `pnpm-store`
+named volume, rather than creating a shared store in host `~/Projects`.
+Packages are copied across the volume/project filesystem boundary instead of
+hardlinked. GOST archives have pinned SHA-256 hashes for amd64 and arm64;
+updating GOST requires updating the matching hashes too.
+Debian packages add procps
 (ps/top), ripgrep, jq, fd, tree, less, file, nano, wget, rsync, lsof,
 ip/ping/dig/nc, strace, tmux, ffmpeg and ImageMagick. Chrome for Testing is
 installed by `agent-browser install --with-deps` at build time and lives in the
@@ -69,10 +76,95 @@ prints a warning and the command still runs (a no-argument exec exits 1).
 
 See the comments in `.env` for all variables and their accepted values.
 
+## Host proxy (GOST)
+
+Compose runs GOST as a separate service from the same `opencode-tools:local`
+image, with `restart: unless-stopped`. Both services declare `build: .` so
+either can be started standalone; the shared tag and build cache avoid a second
+build. Binaries survive recreation because they are in the Dockerfile;
+configuration stays in the host `.env`. No proxy state volume needed.
+GOST runs as UID/GID 65534 with capabilities dropped and no new privileges.
+
+Optional `.env` settings:
+
+```dotenv
+GOST_HOST_PORT=1080
+GOST_LISTEN=auto://0.0.0.0:1080
+GOST_LOGGER_LEVEL=info
+# Optional upstream proxy:
+# GOST_FORWARD=socks5://upstream.example:1080
+# Optional client authentication (URL-encode special characters):
+# GOST_LISTEN=auto://username:password@0.0.0.0:1080
+```
+
+`auto` accepts HTTP and SOCKS5 on the same TCP port. Keep the container listener
+on `0.0.0.0:1080`; `GOST_HOST_PORT` changes only the host port. Only host
+localhost is published, not the LAN. Other local users can use an unauthenticated
+proxy; enable authentication if needed. These plain proxy protocols do not
+encrypt credentials, so do not expose them to untrusted networks.
+The proxy is also reachable by other services on the Compose network at
+`gost:1080`. Credentials in proxy URLs are visible in container inspection and
+process arguments, and may appear in logs; treat those as sensitive.
+
+Apply **on the host**, in `~/Container`:
+
+```sh
+docker compose up -d --build
+docker compose logs gost
+```
+
+Use **on the host** (adjust port/authentication if configured):
+
+```sh
+export http_proxy=http://127.0.0.1:1080
+export https_proxy="$http_proxy"
+export HTTP_PROXY="$http_proxy"
+export HTTPS_PROXY="$https_proxy"
+export ALL_PROXY=socks5h://127.0.0.1:1080
+export NO_PROXY=localhost,127.0.0.1,::1
+export no_proxy="$NO_PROXY"
+curl https://example.com
+```
+
+### Firefox: access container development servers
+
+In Firefox, open **Settings → General → Network Settings → Settings**:
+
+- Select **Manual proxy configuration**.
+- SOCKS Host: `127.0.0.1`, Port: `1080` (or `GOST_HOST_PORT`).
+- Select **SOCKS v5** and enable **Proxy DNS when using SOCKS v5**.
+- Leave HTTP/HTTPS proxy fields empty.
+- No proxy for: `localhost, 127.0.0.1, ::1`.
+
+Start a development server inside the `opencode` container, listening on
+`0.0.0.0`, then browse to its Compose service name through the proxy.
+For example, a Python server on port 8081 is **http://opencode:8081/**.
+No additional host port publication is needed: GOST reaches the server over
+the Compose network and resolves `opencode` using proxy-side DNS.
+
+`0.0.0.0` is a listen address, not a browser destination. Do not use
+`localhost:8081`: Firefox bypasses the proxy for localhost, and proxy-side
+localhost would refer to the separate GOST container, not `opencode`.
+
+After rebuilding, check signal handling on the host:
+
+```sh
+docker compose stop -t 10 gost
+docker compose ps -a gost
+docker compose start gost
+```
+
+Stopping should complete promptly rather than needing a forced kill.
+
+Do not set those proxy variables in the container `.env`: that would point
+containers at their own localhost rather than the host proxy endpoint.
+
 ## Tests
 
 ```sh
 bash test/entrypoint-test.sh
+bash test/gost-env-test.sh
 ```
 
-Offline tests for the entrypoint (no container or network needed).
+Offline tests for the entrypoint, the agent-browser wrapper, and the GOST
+launcher (no container or network needed).

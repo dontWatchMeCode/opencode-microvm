@@ -1,6 +1,7 @@
 services:
   opencode:
     build: .
+    image: opencode-tools:local
     runtime: krun
     annotations:
       run.oci.handler: krun
@@ -11,6 +12,7 @@ services:
       - ${HOME}/Container:/mnt/host/Container:z
       - opencode-config:/root/.config/opencode
       - opencode-data:/root/.local/share/opencode
+      - pnpm-store:/pnpm/store
       # tea (Gitea CLI) login config, generated from GITEA_URL/GITEA_TOKEN at
       # startup. The entrypoint owns this volume but leaves an unchanged config
       # alone, so extra logins survive restarts; a changed token rewrites it.
@@ -33,7 +35,29 @@ services:
           cpus: "4"
           memory: 4g
 
+  # Separate process/container: GOST restarts independently of opencode.
+  gost:
+    build: .
+    image: opencode-tools:local
+    runtime: krun
+    annotations:
+      run.oci.handler: krun
+    entrypoint: ["/usr/local/bin/gost-env"]
+    user: "65534:65534"
+    working_dir: /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GOST_LISTEN: "${GOST_LISTEN:-auto://0.0.0.0:1080}"
+      GOST_FORWARD: "${GOST_FORWARD:-}"
+      GOST_LOGGER_LEVEL: "${GOST_LOGGER_LEVEL:-info}"
+    ports:
+      - "127.0.0.1:${GOST_HOST_PORT:-1080}:1080"
+    restart: unless-stopped
+
 volumes:
   opencode-config:
   opencode-data:
+  pnpm-store:
   tea-config:

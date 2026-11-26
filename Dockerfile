@@ -37,9 +37,38 @@ RUN curl -fsSLo /tmp/install.sh https://opencode.ai/v2/install \
 # /usr/local/bin first: agent-browser wrapper and tea symlink must win over shims
 ENV PATH="/root/.opencode/bin:/usr/local/bin:${PATH}"
 
+# Keep these versions below expensive Chrome/tea layers to preserve their cache.
+ARG PNPM_VERSION=12.23.0
+RUN npm install -g --prefix /usr/local --allow-scripts=pnpm pnpm@${PNPM_VERSION} \
+    && pnpm --version | grep -Fx "${PNPM_VERSION}"
+ENV PNPM_CONFIG_STORE_DIR=/pnpm/store
+
+ARG GOST_VERSION=3.3.3
+ARG GOST_SHA256_AMD64=f4c1255dc892a7014c0ad6e5f1c3573108f7bea4403f04f21873406ab58aa666
+ARG GOST_SHA256_ARM64=4c704c92df6eeea8a3b08d0de4fd3c44343095a20136b3b6cf334f98d2f174ab
+# Pin archive contents independently of the remote release's checksum file.
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) checksum="${GOST_SHA256_AMD64}" ;; \
+      arm64) checksum="${GOST_SHA256_ARM64}" ;; \
+      *) echo "Unsupported GOST architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    archive="gost_${GOST_VERSION}_linux_${arch}.tar.gz"; \
+    url="https://github.com/go-gost/gost/releases/download/v${GOST_VERSION}"; \
+    mkdir /tmp/gost-install; \
+    cd /tmp/gost-install; \
+    curl -fsSLO "${url}/${archive}"; \
+    printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -; \
+    tar -xzf "${archive}" gost; \
+    install -m 0755 gost /usr/local/bin/gost; \
+    cd /; \
+    rm -rf /tmp/gost-install
+
 # Configures `tea` + git HTTPS auth from GITEA_URL/GITEA_TOKEN at startup
 # (see README and docker-entrypoint.sh); best effort, the command still runs
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=0755 gost-env.sh /usr/local/bin/gost-env
 # Workaround for agent-browser 0.44.0 auto-launch failing in slow VMs
 COPY --chmod=0755 agent-browser-wrapper.sh /usr/local/bin/agent-browser
 ENV AGENT_BROWSER_CDP=9222
