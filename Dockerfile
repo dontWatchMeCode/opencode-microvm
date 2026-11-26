@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG TEA_VERSION=0.16.0
 ARG OPENCODE_VERSION=2.4.1
 ARG AGENT_BROWSER_VERSION=0.44.0
+ARG CLAUDE_CODE_VERSION=2.1.332
 
 RUN mise use -g node@26.13.1 go@1.27.4 python@3.15.2 bun@1.4.5 rtk@1.2.1 pipx@1.19.1
 
@@ -34,8 +35,13 @@ RUN mise use -g go:gitea.dev/tea@${TEA_VERSION} \
 RUN curl -fsSLo /tmp/install.sh https://opencode.ai/v2/install \
     && bash /tmp/install.sh --version ${OPENCODE_VERSION} --no-modify-path \
     && rm /tmp/install.sh
+RUN curl -fsSLo /tmp/claude-install.sh https://claude.ai/install.sh \
+    && bash /tmp/claude-install.sh "${CLAUDE_CODE_VERSION}" \
+    && rm /tmp/claude-install.sh \
+    && /root/.local/bin/claude --version | grep -Fx "${CLAUDE_CODE_VERSION} (Claude Code)"
+ENV DISABLE_AUTOUPDATER=1
 # /usr/local/bin first: agent-browser wrapper and tea symlink must win over shims
-ENV PATH="/root/.opencode/bin:/usr/local/bin:${PATH}"
+ENV PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:${PATH}"
 
 # Keep these versions below expensive Chrome/tea layers to preserve their cache.
 ARG PNPM_VERSION=12.23.0

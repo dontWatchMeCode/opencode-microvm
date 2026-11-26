@@ -12,6 +12,7 @@ services:
       - ${HOME}/Container:/mnt/host/Container:z
       - opencode-config:/root/.config/opencode
       - opencode-data:/root/.local/share/opencode
+      - claude-config:/root/.claude
       - pnpm-store:/pnpm/store
       # tea (Gitea CLI) login config, generated from GITEA_URL/GITEA_TOKEN at
       # startup. The entrypoint owns this volume but leaves an unchanged config
@@ -27,6 +28,9 @@ services:
       # otherwise ssh rejects keys owned by another user.
       #- ${HOME}/.ssh:/root/.ssh:z
     env_file: .env   # secrets + Gitea vars (single env file)
+    environment:
+      # Keep .claude.json alongside credentials/settings in the persisted volume.
+      CLAUDE_CONFIG_DIR: /root/.claude
     # userns_mode: keep-id    # fix file ownership on your PC
     restart: unless-stopped
     deploy:
@@ -59,5 +63,6 @@ services:
 volumes:
   opencode-config:
   opencode-data:
+  claude-config:
   pnpm-store:
   tea-config:
