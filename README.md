@@ -1,7 +1,8 @@
 # opencode container
 
 Debian 13 image running `opencode serve` with the Gitea CLI (`tea`) and git
-HTTPS credentials configured from the environment at startup.
+HTTPS credentials configured from the environment at startup, plus Docker and
+Podman engines for running containers inside the `krun` guest.
 
 ## Usage
 
@@ -40,7 +41,8 @@ Debian packages add procps
 (ps/top), ripgrep, jq, fd, tree, less, file, nano, wget, rsync, lsof,
 ip/ping/dig/nc, strace, tmux, ffmpeg and ImageMagick. Chrome for Testing is
 installed by `agent-browser install --with-deps` at build time and lives in the
-image layer.
+image layer. Docker Engine 26.1.5, Compose 2.26.1, Buildx 0.13.1 and Podman
+5.4.2 come from Debian 13 and follow the base image's distribution.
 
 Run `claude` inside the container and follow the login prompt, or provide
 `ANTHROPIC_API_KEY` through `.env`. No credentials are baked into the image.
@@ -169,11 +171,71 @@ Stopping should complete promptly rather than needing a forced kill.
 Do not set those proxy variables in the container `.env`: that would point
 containers at their own localhost rather than the host proxy endpoint.
 
+## Docker and Podman
+
+The entrypoint starts `dockerd` in the `krun` guest, which has no systemd;
+Podman is daemonless. The entrypoint stops Docker when the command exits or
+it receives a stop signal. The tested `krun` runtime (`crun` 1.31 with
+`libkrun` 1.19.8) did not forward `podman stop` into the guest: stopping from
+the host can force the guest off. Use the inner engines to stop workloads
+that need a clean shutdown first. Engine images, containers and volumes
+survive a restart in the writable layer, but are lost on recreation. Engine
+runtime files under `/run` are reset on each guest boot.
+
+Inside the guest, under stock `krun`:
+
+- **Use host networking everywhere**: `docker run --network host`,
+  `network_mode: host` in Compose files, `docker build --network=host` (Podman
+  builds have network by default). The guest's default network is a socket
+  relay (TSI), not an interface, and the stock guest kernel lacks the iptables
+  compatibility Docker's NAT rules need. `dockerd` therefore runs without
+  firewall rules or a default bridge (`docker-daemon.json`): bridge networks,
+  service-name DNS and `-p` publishing do not work, and `docker build` without
+  `--network=host` fails with `network bridge not found`.
+- **Host-network containers listen on the container's own ports.** Other
+  services reach them as `opencode:<port>`; from the host, go through GOST
+  (`http://opencode:<port>`), like any dev server. Give each a distinct port.
+  If the `krun` GOST guest cannot resolve `opencode` (observed with Ubuntu's
+  rootless Podman 4.9), use the OpenCode container's Compose-network IP
+  (`podman inspect <opencode-container>`, under `NetworkSettings.Networks`).
+- **Storage is `vfs` for both engines** (`docker-daemon.json`,
+  `containers-storage.conf`): uses space in the outer engine's storage and
+  is slower than overlay (unverified on the guest's virtio-fs root).
+  Podman resolves short image
+  names to Docker Hub (`containers-registries.conf`), matching Docker.
+- **Builds run inside the container's CPU and memory limits** (4 CPUs, 4 GB by
+  default); raise them in `compose.yml` if builds run out.
+
+Check on a host with the `krun` runtime registered:
+
+```sh
+docker build -t opencode-tools:local .
+docker run --rm --runtime=krun opencode-tools:local docker run --rm --network host hello-world
+docker run --rm --runtime=krun opencode-tools:local podman run --rm --network host hello-world
+```
+
+Select the runtime with `runtime: krun` alone: the `krun` executable already
+sets its handler, and `crun` 1.30 rejects setting it twice.
+
+On rootless Podman, if `/dev/kvm` is group-owned, start from a session with
+the `kvm` group and pass `--device /dev/kvm --group-add keep-groups` to the
+outer `podman run`. With a Compose provider that passes these options to
+local Podman, the equivalents are `devices: ["/dev/kvm"]` and
+`group_add: [keep-groups]` on each `krun` service.
+
+If registry lookups time out, test DNS over TCP. On Ubuntu with rootless
+Podman, both engines pulled successfully with `--dns none` and a read-only
+bind of a resolver file to `/etc/resolv.conf`. Put `nameserver <upstream-ip>`
+and `options use-vc` on separate lines, using a reachable upstream resolver
+that supports TCP (not the host's loopback stub). This bypasses Compose DNS
+for that guest; it does not fix GOST's lookup of Compose service names.
+
 ## Tests
 
 ```sh
 bash test/entrypoint-test.sh
 bash test/gost-env-test.sh
+bash test/agent-browser-wrapper-test.sh
 ```
 
 Offline tests for the entrypoint, the agent-browser wrapper, and the GOST

@@ -3,8 +3,6 @@ services:
     build: .
     image: opencode-tools:local
     runtime: krun
-    annotations:
-      run.oci.handler: krun
     ports:
       - "127.0.0.1:4096:4096"
     volumes:
@@ -44,8 +42,6 @@ services:
     build: .
     image: opencode-tools:local
     runtime: krun
-    annotations:
-      run.oci.handler: krun
     entrypoint: ["/usr/local/bin/gost-env"]
     user: "65534:65534"
     working_dir: /tmp

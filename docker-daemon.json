@@ -1,0 +1,10 @@
+{
+  "log-level": "error",
+  "storage-driver": "vfs",
+  "pidfile": "",
+  "bridge": "none",
+  "iptables": false,
+  "ip6tables": false,
+  "ip-masq": false,
+  "ip-forward": false
+}

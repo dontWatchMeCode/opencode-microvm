@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates the Gitea CLI (tea) login and git credential helper from the
-# environment, then hands off to the container command.
+# environment, then runs the container command alongside dockerd.
 # - Config: ${XDG_CONFIG_HOME:-$HOME/.config}/tea/config.yml, mode 0600. A
 #   `.entrypoint-managed` sidecar marks a config written here; foreign configs
 #   are kept and an unchanged managed config is not rewritten.
@@ -200,9 +200,72 @@ if [[ -n "${GITEA_URL:-}" || -n "${GITEA_TOKEN:-}" ]]; then
   configure_gitea
 fi
 
+daemon_pid=
+command_pid=
+
+stop_dockerd() {
+  if [[ -n $daemon_pid ]]; then
+    kill -TERM "$daemon_pid" 2>/dev/null || true
+    wait "$daemon_pid" || true
+  fi
+}
+
+# shellcheck disable=SC2329 # Invoked by the TERM and INT traps.
+shutdown() {
+  local signal=$1 status=$2
+  trap '' TERM INT
+  if [[ -n $command_pid ]]; then
+    kill -s "$signal" "$command_pid" 2>/dev/null || true
+  fi
+  stop_dockerd
+  if [[ -n $command_pid ]]; then wait "$command_pid" || true; fi
+  exit "$status"
+}
+
+start_dockerd() {
+  local deadline=$((SECONDS + 10))
+
+  if ! command -v dockerd >/dev/null 2>&1; then
+    warn "dockerd not installed; Docker is unavailable"
+    return 0
+  fi
+  dockerd </dev/null >&2 &
+  daemon_pid=$!
+  while ((SECONDS < deadline)); do
+    if ! kill -0 "$daemon_pid" 2>/dev/null; then
+      warn "dockerd exited during startup; see the daemon errors above"
+      return 0
+    fi
+    timeout 1 env -u DOCKER_CONTEXT docker --host unix:///var/run/docker.sock info >/dev/null 2>&1 && return 0
+    sleep 0.5
+  done
+  warn "dockerd did not become ready; see the daemon errors above"
+}
+
 if [[ $# -eq 0 ]]; then
   warn "no command supplied"
   exit 1
 fi
 
-exec "$@"
+trap 'shutdown TERM 143' TERM
+trap 'shutdown INT 130' INT
+
+# krun's virtio-fs root can retain runtime files across guest boots.
+if ((EUID == 0)) && grep -Fqw 'init=/init.krun' /proc/cmdline && ! mountpoint -q /run; then
+  for run_dir in /run/docker /run/containers /run/libpod; do
+    mountpoint -q "$run_dir" && continue
+    if ! mkdir -p "$run_dir" || ! mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "$run_dir"; then
+      warn "could not mount a fresh $run_dir; engine restart may fail"
+    fi
+  done
+fi
+
+start_dockerd
+if [[ -z $daemon_pid ]]; then exec "$@"; fi
+
+"$@" <&0 &
+command_pid=$!
+status=0
+wait "$command_pid" || status=$?
+stop_dockerd
+exit "$status"

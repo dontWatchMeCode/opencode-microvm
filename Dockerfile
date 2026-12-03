@@ -71,6 +71,19 @@ RUN set -eu; \
     cd /; \
     rm -rf /tmp/gost-install
 
+# Docker + Podman engines for the krun guest (no systemd: the entrypoint starts
+# dockerd). Their state stays in the container layer and is not persisted.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      docker-cli docker.io docker-buildx docker-compose podman aardvark-dns nftables \
+    && rm -rf /var/lib/apt/lists/*
+# Stock libkrunfw kernels lack the iptables compatibility Docker's NAT rules
+# need, so dockerd manages no firewall rules and no default bridge: containers
+# use --network host (see README). vfs: overlay on the virtio-fs root is unverified.
+COPY docker-daemon.json /etc/docker/daemon.json
+COPY containers-storage.conf /etc/containers/storage.conf
+# Debian ships no default registry: short image names resolve to Docker Hub.
+COPY containers-registries.conf /etc/containers/registries.conf.d/unqualified-search-registries.conf
+
 # Configures `tea` + git HTTPS auth from GITEA_URL/GITEA_TOKEN at startup
 # (see README and docker-entrypoint.sh); best effort, the command still runs
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
