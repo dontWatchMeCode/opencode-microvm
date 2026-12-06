@@ -1,8 +1,9 @@
 # opencode container
 
-Debian 13 image running `opencode serve` with the Gitea CLI (`tea`) and git
-HTTPS credentials configured from the environment at startup, plus Docker and
-Podman engines for running containers inside the `krun` guest.
+Debian 13 image running `opencode serve` with the Gitea CLI (`tea`), the GitHub
+CLI (`gh`) and git HTTPS credentials configured from the environment at
+startup, plus Docker and Podman engines for running containers inside the `krun`
+guest.
 
 ## Usage
 
@@ -19,8 +20,9 @@ docker compose up -d --build
 ```
 
 The compose file expects the `krun` runtime and persists `/root/.config/opencode`,
-`/root/.local/share/opencode` and `/root/.config/tea` in named volumes. It mounts
-`${HOME}/Projects` at `/mnt/host/Projects` (the image `WORKDIR`) and
+`/root/.local/share/opencode`, `/root/.config/tea` and `/root/.config/gh` in
+named volumes. It mounts `${HOME}/Projects` at `/mnt/host/Projects` (the image
+`WORKDIR`) and
 `${HOME}/Container` at `/mnt/host/Container`, with the entrypoint at
 `/usr/local/bin/docker-entrypoint.sh` and `opencode serve` on port 4096,
 published on `127.0.0.1:4096`. `.env` supplies secrets; Compose also sets
@@ -31,6 +33,8 @@ published on `127.0.0.1:4096`. `.env` supplies secrets; Compose also sets
 Pinned via mise: node 26.13.1, go 1.27.4, python 3.15.2, bun 1.4.5, rtk 1.2.1,
 agent-browser 0.44.0, tea 0.16.0; opencode 2.4.1. Claude Code 2.1.332 uses the
 native installer, with auto-updates disabled to keep the image version pinned.
+GitHub CLI 2.106.1 is installed from its release tarball, with pinned SHA-256
+hashes for amd64 and arm64 (updating it requires updating both hashes).
 pnpm 12.23.0 and GOST 3.3.3 are also baked into the image.
 pnpm uses `PNPM_CONFIG_STORE_DIR=/pnpm/store`, persisted in the `pnpm-store`
 named volume, rather than creating a shared store in host `~/Projects`.
@@ -51,6 +55,10 @@ Claude authentication, settings, and session history persist in the
 `.claude.json` in that volume too. Apply with `docker compose up -d`, then
 log in inside the recreated container. Do not remove the volume if you want
 to retain the login.
+
+Run `gh auth login` inside the container, or provide `GH_TOKEN` through `.env`.
+Login state (`hosts.yml`) persists in the `gh-config` volume at
+`/root/.config/gh`; removing the volume logs `gh` out.
 
 `/usr/local/bin/agent-browser` wraps the CLI: 0.44.0's auto-launch races on slow
 VMs, so the wrapper starts the installed Chrome on CDP port 9222 and the CLI

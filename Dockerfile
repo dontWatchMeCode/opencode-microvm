@@ -32,6 +32,28 @@ RUN DEBIAN_FRONTEND=noninteractive agent-browser install --with-deps \
 RUN mise use -g go:gitea.dev/tea@${TEA_VERSION} \
     && ln -sf "$(mise which tea)" /usr/local/bin/tea
 
+ARG GH_VERSION=2.106.1
+ARG GH_SHA256_AMD64=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
+ARG GH_SHA256_ARM64=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024
+# Pin archive contents independently of the remote release's checksum file.
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) checksum="${GH_SHA256_AMD64}" ;; \
+      arm64) checksum="${GH_SHA256_ARM64}" ;; \
+      *) echo "Unsupported GitHub CLI architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    archive="gh_${GH_VERSION}_linux_${arch}.tar.gz"; \
+    url="https://github.com/cli/cli/releases/download/v${GH_VERSION}"; \
+    mkdir /tmp/gh-install; \
+    cd /tmp/gh-install; \
+    curl -fsSLO "${url}/${archive}"; \
+    printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -; \
+    tar -xzf "${archive}" "gh_${GH_VERSION}_linux_${arch}/bin/gh"; \
+    install -m 0755 "gh_${GH_VERSION}_linux_${arch}/bin/gh" /usr/local/bin/gh; \
+    cd /; \
+    rm -rf /tmp/gh-install
+
 RUN curl -fsSLo /tmp/install.sh https://opencode.ai/v2/install \
     && bash /tmp/install.sh --version ${OPENCODE_VERSION} --no-modify-path \
     && rm /tmp/install.sh
