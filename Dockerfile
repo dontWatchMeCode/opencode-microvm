@@ -100,14 +100,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 # Stock libkrunfw kernels lack the iptables compatibility Docker's NAT rules
 # need, so dockerd manages no firewall rules and no default bridge: containers
-# use --network host (see README). vfs: overlay on the virtio-fs root is unverified.
+# use --network host (see docs/containers.md). Overlay on virtio-fs is unverified.
 COPY docker-daemon.json /etc/docker/daemon.json
 COPY containers-storage.conf /etc/containers/storage.conf
 # Debian ships no default registry: short image names resolve to Docker Hub.
 COPY containers-registries.conf /etc/containers/registries.conf.d/unqualified-search-registries.conf
 
 # Configures `tea` + git HTTPS auth from GITEA_URL/GITEA_TOKEN at startup
-# (see README and docker-entrypoint.sh); best effort, the command still runs
+# (see docs/setup.md); best effort, the command still runs
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --chmod=0755 gost-env.sh /usr/local/bin/gost-env
 # Workaround for agent-browser 0.44.0 auto-launch failing in slow VMs
