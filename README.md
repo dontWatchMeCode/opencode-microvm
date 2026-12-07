@@ -18,4 +18,6 @@ bash test/agent-browser-wrapper-test.sh
 
 These tests run without containers or network access.
 
-[MIT License](LICENSE)
+## License
+
+MIT
